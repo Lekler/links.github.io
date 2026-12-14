@@ -31,6 +31,9 @@ function page(options = {}) {
     addEventListener(name, handler) {
       this.listeners[name] = handler;
     }
+    querySelector(selector) {
+      return selector === "a[href]" ? this.link : null;
+    }
     focus() {
       document.activeElement = this;
     }
@@ -49,6 +52,7 @@ function page(options = {}) {
       "#theme-toggle",
       'meta[name="theme-color"]',
       "#link-search",
+      "#total-links",
       "#result-count",
       "#empty-state",
       "#affiliate-disclosure",
@@ -74,7 +78,7 @@ function page(options = {}) {
       textContent: "GitHub Código e projetos abertos",
     }),
     new Element({
-      dataset: { category: "conteudo" },
+      dataset: { category: "conteudo", keywords: "Flickr expedições" },
       textContent: "Fotografia Explorações urbanas",
     }),
     new Element({
@@ -82,6 +86,7 @@ function page(options = {}) {
       textContent: "Minha loja na Amazon",
     }),
   ];
+  for (const item of items) item.link = new Element({ tagName: "A" });
   const enhanced = [new Element({ hidden: true })];
   const documentListeners = {};
   document = {
@@ -200,6 +205,70 @@ test("search ignores accents and case and combines all terms with the category",
   );
   assert.equal(p.nodes["#affiliate-disclosure"].hidden, false);
   assert.equal(p.document.activeElement, p.nodes["#link-search"]);
+});
+
+test("the total stays fixed while results match category, keywords and title", async () => {
+  const p = page();
+  const search = p.nodes["#link-search"];
+  assert.equal(p.nodes["#total-links"].textContent, "3");
+  assert.equal(p.nodes["#result-count"].textContent, "3 links encontrados");
+  search.value = "Conteúdo Foto EXPEDICOES flickr";
+  await search.dispatch("input");
+  assert.deepEqual(p.items.filter((item) => !item.hidden), [p.items[1]]);
+  assert.equal(p.nodes["#total-links"].textContent, "3");
+  assert.equal(p.nodes["#result-count"].textContent, "1 link encontrado");
+  search.value = "undefined";
+  await search.dispatch("input");
+  assert.equal(p.nodes["#result-count"].textContent, "0 links encontrados");
+});
+
+test("Escape clears the query and preserves the selected category", async () => {
+  const p = page();
+  const search = p.nodes["#link-search"];
+  await p.filters[1].dispatch("click");
+  search.focus();
+  search.value = "amazon";
+  await search.dispatch("input");
+  assert.equal(p.nodes["#empty-state"].hidden, false);
+  p.documentListeners.keydown({ key: "Escape", target: search });
+  assert.equal(search.value, "");
+  assert.equal(p.document.activeElement, search);
+  assert.equal(p.filters[1].attributes["aria-pressed"], "true");
+  assert.deepEqual(p.items.filter((item) => !item.hidden), [p.items[0]]);
+  assert.equal(p.nodes["#empty-state"].hidden, true);
+  assert.equal(p.nodes["#affiliate-disclosure"].hidden, true);
+});
+
+test("Enter focuses a unique result without opening it or interfering with IME", async () => {
+  const p = page();
+  const search = p.nodes["#link-search"];
+  let prevented = 0;
+  const enter = (options = {}) =>
+    p.documentListeners.keydown({
+      key: "Enter",
+      target: search,
+      preventDefault: () => prevented++,
+      ...options,
+    });
+  search.focus();
+  enter();
+  assert.equal(p.document.activeElement, search);
+  search.value = "no results";
+  await search.dispatch("input");
+  enter();
+  assert.equal(p.document.activeElement, search);
+  search.value = "Flickr";
+  await search.dispatch("input");
+  enter({ isComposing: true });
+  enter({ keyCode: 229 });
+  enter({ altKey: true });
+  enter({ repeat: true });
+  assert.equal(prevented, 0);
+  assert.equal(p.document.activeElement, search);
+  p.items[1].link.click = () => assert.fail("Enter must not open the link");
+  enter();
+  assert.equal(prevented, 1);
+  assert.equal(p.document.activeElement, p.items[1].link);
 });
 
 test("unavailable native sharing copies the canonical public URL", async () => {
