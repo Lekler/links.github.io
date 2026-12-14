@@ -68,6 +68,17 @@ class SiteTests(unittest.TestCase):
             if 'data-enhanced' in attrs:
                 self.assertIn('hidden', attrs)
 
+    def test_directory_highlight_and_counters(self):
+        cards = [attrs for tag, attrs in self.elements
+                 if tag == 'a' and 'link-card' in attrs.get('class', '').split()]
+        highlighted = [card for card in cards if 'primary' in card['class'].split()]
+        self.assertEqual(highlighted, cards[:1])
+        self.assertEqual(len(highlighted), 1)
+        by_id = {attrs['id']: attrs for _, attrs in self.elements if 'id' in attrs}
+        self.assertIn('total-links', by_id)
+        self.assertEqual(by_id['result-count'].get('role'), 'status')
+        self.assertEqual(by_id['link-search'].get('aria-controls'), 'links-grid')
+
     def test_filters_cover_every_card(self):
         categories = Counter(attrs['data-category'] for _, attrs in self.elements if 'data-category' in attrs)
         filters = {attrs['data-filter'] for _, attrs in self.elements if 'data-filter' in attrs}

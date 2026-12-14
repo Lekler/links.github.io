@@ -39,6 +39,7 @@
   const search = document.querySelector("#link-search");
   const filters = [...document.querySelectorAll("[data-filter]")];
   const items = [...document.querySelectorAll(".link-item")];
+  const total = document.querySelector("#total-links");
   const count = document.querySelector("#result-count");
   const empty = document.querySelector("#empty-state");
   const disclosure = document.querySelector("#affiliate-disclosure");
@@ -48,7 +49,12 @@
       .replace(/[\u0300-\u036f]/g, "")
       .toLocaleLowerCase("pt-BR");
   const searchable = new Map(
-    items.map((item) => [item, normalize(item.textContent)]),
+    items.map((item) => [
+      item,
+      normalize(
+        [item.textContent, item.dataset.category, item.dataset.keywords].join(" "),
+      ),
+    ]),
   );
   let category = "todos";
 
@@ -73,6 +79,8 @@
     count.textContent =
       visible === 1 ? "1 link encontrado" : `${visible} links encontrados`;
   }
+  if (total) total.textContent = String(items.length);
+  filterLinks();
   search.addEventListener("input", filterLinks);
   filters.forEach((button) =>
     button.addEventListener("click", () => {
@@ -96,6 +104,9 @@
     search.focus();
   });
   document.addEventListener("keydown", (event) => {
+    // Some IMEs emit the final keydown after compositionend.
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229)
+      return;
     const target = event.target;
     const editing =
       target instanceof HTMLElement &&
@@ -111,10 +122,27 @@
     ) {
       event.preventDefault();
       search.focus();
+      return;
     }
-    if (event.key === "Escape" && document.activeElement === search) {
+    if (document.activeElement !== search) return;
+    if (event.key === "Escape") {
       search.value = "";
       filterLinks();
+    }
+    if (
+      event.key === "Enter" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.repeat
+    ) {
+      const results = items.filter((item) => !item.hidden);
+      if (results.length !== 1) return;
+      const link = results[0].querySelector("a[href]");
+      if (!link) return;
+      event.preventDefault();
+      link.focus();
     }
   });
 
